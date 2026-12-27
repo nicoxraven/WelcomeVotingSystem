@@ -1,0 +1,5 @@
+insert into public.voting_codes (code_hash)
+values
+('5c3966e2f3d51f0fa7b18a5daa3372ef866c13d820cfe0b2fa7ec8bd51b51aeb'),
+('6a672678224eacc91e6f9fc60466ad5b902c4f8b2c366d901ea4fef77c8a9421'),
+('0bb4461b38982d979c9207e2b0ab36cc1988c68b5067254a574a73bbceedf71f');

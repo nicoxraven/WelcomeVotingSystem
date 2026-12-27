@@ -100,6 +100,60 @@ $function$;
 REVOKE ALL ON FUNCTION public.admin_force_delete_candidate(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_force_delete_candidate(uuid) TO service_role;
 
+CREATE OR REPLACE FUNCTION public.admin_force_delete_all_candidates()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_deleted_votes integer := 0;
+  v_deleted_candidates integer := 0;
+BEGIN
+  PERFORM set_config('app.allow_admin_cleanup', 'true', true);
+  DELETE FROM public.votes;
+  GET DIAGNOSTICS v_deleted_votes = ROW_COUNT;
+  DELETE FROM public.award_nominees;
+  DELETE FROM public.candidates;
+  GET DIAGNOSTICS v_deleted_candidates = ROW_COUNT;
+  RETURN jsonb_build_object(
+    'ok', true,
+    'deletedVotes', v_deleted_votes,
+    'deletedCandidates', v_deleted_candidates
+  );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.admin_force_delete_all_awards()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_deleted_votes integer := 0;
+  v_deleted_awards integer := 0;
+BEGIN
+  PERFORM set_config('app.allow_admin_cleanup', 'true', true);
+  DELETE FROM public.votes;
+  GET DIAGNOSTICS v_deleted_votes = ROW_COUNT;
+  DELETE FROM public.award_nominees;
+  DELETE FROM public.awards;
+  GET DIAGNOSTICS v_deleted_awards = ROW_COUNT;
+  RETURN jsonb_build_object(
+    'ok', true,
+    'deletedVotes', v_deleted_votes,
+    'deletedAwards', v_deleted_awards
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.admin_force_delete_all_candidates() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_force_delete_all_candidates() TO service_role;
+
+REVOKE ALL ON FUNCTION public.admin_force_delete_all_awards() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_force_delete_all_awards() TO service_role;
+
 DROP TRIGGER IF EXISTS trg_prevent_vote_update ON public.votes;
 CREATE TRIGGER trg_prevent_vote_update
   BEFORE UPDATE ON public.votes

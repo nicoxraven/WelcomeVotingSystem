@@ -1,6 +1,42 @@
+import crypto from 'crypto';
 import { computeVotingState, getAnonClient, getServiceClient } from './_supabase.js';
 
 const CODE_REGEX = /^[A-Z0-9]{6}$/;
+
+/**
+ * Safely returns `{ [awardId]: candidateId }` for the validated secret 6-char code
+ * so students can see WHICH candidate their own code picked across devices.
+ * Never reveals code_id or code_hash.
+ */
+async function fetchVotedByAward(cleanCode) {
+  const service = getServiceClient();
+  if (!service) return {};
+  try {
+    const codeHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
+    const { data: codeRow } = await service
+      .from('voting_codes')
+      .select('id')
+      .eq('code_hash', codeHash)
+      .maybeSingle();
+
+    if (!codeRow?.id) return {};
+
+    const { data: rows } = await service
+      .from('votes')
+      .select('category, candidate_id')
+      .eq('code_id', codeRow.id);
+
+    const map = {};
+    for (const r of rows || []) {
+      if (r?.category && r?.candidate_id) {
+        map[r.category] = r.candidate_id;
+      }
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -58,10 +94,13 @@ export default async function handler(req, res) {
         });
       }
 
+      const votedByAward = await fetchVotedByAward(cleanCode);
+
       return res.status(200).json({
         ok: true,
         code: cleanCode,
         votedAwards: Array.isArray(codeRes.votedAwards) ? codeRes.votedAwards : [],
+        votedByAward,
         votingState,
         serverNow: codeRes.serverNow || new Date().toISOString(),
       });
@@ -106,7 +145,15 @@ export default async function handler(req, res) {
       });
     }
 
-    return res.status(data?.ok ? 200 : 400).json(data);
+    const votedByAward = await fetchVotedByAward(cleanCode);
+    if (data?.ok && !votedByAward[String(category).trim()]) {
+      votedByAward[String(category).trim()] = String(candidateId).trim();
+    }
+
+    return res.status(data?.ok ? 200 : 400).json({
+      ...data,
+      votedByAward,
+    });
   } catch (error) {
     console.error('Vote server error:', error);
     return res.status(500).json({

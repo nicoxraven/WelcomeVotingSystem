@@ -54,6 +54,13 @@ export default function UploadNominee({
 
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+  const formRef = useRef(null);
+
+  const scrollToForm = () => {
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   // Revoke any temporary preview blob URLs on unmount
   useEffect(() => {
@@ -126,6 +133,7 @@ export default function UploadNominee({
     setSlots([createEmptySlot(), createEmptySlot(), createEmptySlot()]);
     setStatusMsg({ type: '', text: '' });
     setShowForm(true);
+    scrollToForm();
   };
 
   const openEditForm = (nominee) => {
@@ -151,6 +159,7 @@ export default function UploadNominee({
     ]);
     setStatusMsg({ type: '', text: '' });
     setShowForm(true);
+    scrollToForm();
   };
 
   const closeForm = () => {
@@ -398,6 +407,47 @@ export default function UploadNominee({
     }
   };
 
+  const handleDeleteAllNominees = async () => {
+    if (candidates.length === 0) return;
+    if (
+      !window.confirm(
+        `Permanently delete ALL ${candidates.length} nominee(s)? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      const res = await adminAction({
+        action: 'delete_all_candidates',
+        token: adminToken,
+      });
+
+      if (res?.needsForceConfirm) {
+        const confirmForce = window.confirm(
+          `${res.message}\n\nClick OK to permanently delete all nominees and votes.`
+        );
+        if (!confirmForce) return;
+        const forced = await adminAction({
+          action: 'delete_all_candidates',
+          token: adminToken,
+          payload: { force: true },
+        });
+        setStatusMsg({ type: 'success', text: forced?.message || 'All nominees deleted.' });
+      } else {
+        setStatusMsg({ type: 'success', text: res?.message || 'All nominees deleted.' });
+      }
+      closeForm();
+      await onRefresh?.(true);
+    } catch (error) {
+      handleError(error, 'Failed to delete all nominees.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleRestore = async (nominee) => {
     try {
       await adminAction({
@@ -468,13 +518,25 @@ export default function UploadNominee({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateForm}
-          className="cursor-pointer rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 sm:text-sm"
-        >
-          + Add Nominee
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {candidates.length > 0 && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleDeleteAllNominees}
+              className="cursor-pointer rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 sm:text-sm"
+            >
+              Delete All
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className="cursor-pointer rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 sm:text-sm"
+          >
+            + Add Nominee
+          </button>
+        </div>
       </div>
 
       {statusMsg.text && (
@@ -492,8 +554,9 @@ export default function UploadNominee({
       {/* Add / Edit form */}
       {showForm && (
         <form
+          ref={formRef}
           onSubmit={handleSaveNominee}
-          className="space-y-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+          className="scroll-mt-24 space-y-5 rounded-3xl border border-blue-200 bg-white p-4 shadow-sm sm:p-6"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-lg font-bold text-slate-900">

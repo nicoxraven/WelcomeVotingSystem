@@ -84,6 +84,7 @@ export function EventProvider({ children }) {
   const [codeVerified, setCodeVerified] = useState(false);
   const [codeStatusError, setCodeStatusError] = useState('');
   const [votedAwards, setVotedAwards] = useState({});
+  const [votedByAward, setVotedByAward] = useState({});
   const [selectedAward, setSelectedAward] = useState('');
 
   const [adminToken, setAdminTokenState] = useState(
@@ -160,6 +161,7 @@ export function EventProvider({ children }) {
         setCodeVerified(false);
         setCodeStatusError('');
         setVotedAwards({});
+        setVotedByAward({});
         localStorage.removeItem('fw_pass_code');
         return { ok: false, error: '' };
       }
@@ -168,6 +170,7 @@ export function EventProvider({ children }) {
         setCodeVerified(false);
         setCodeStatusError('Enter your 6-character voting code (letters and numbers only).');
         setVotedAwards({});
+        setVotedByAward({});
         return {
           ok: false,
           error: 'Enter your 6-character voting code (letters and numbers only).',
@@ -181,6 +184,7 @@ export function EventProvider({ children }) {
         setPassCodeState('');
         setCodeVerified(false);
         setVotedAwards({});
+        setVotedByAward({});
         localStorage.removeItem('fw_pass_code');
         setCodeStatusError(res?.error || 'Invalid voting code.');
         return res;
@@ -190,6 +194,9 @@ export function EventProvider({ children }) {
       setCodeVerified(true);
       setCodeStatusError('');
       setVotedAwards(arrayToVotedMap(res.votedAwards));
+      if (res.votedByAward && typeof res.votedByAward === 'object') {
+        setVotedByAward(res.votedByAward);
+      }
       localStorage.setItem('fw_pass_code', clean);
       return res;
     },
@@ -232,14 +239,21 @@ export function EventProvider({ children }) {
       setCodeVerified(false);
       setCodeStatusError('');
       setVotedAwards({});
+      setVotedByAward({});
     }
   }, []);
 
-  const applyVotedAwardsFromServer = useCallback((awardIdsOrSingle) => {
+  const applyVotedAwardsFromServer = useCallback((awardIdsOrSingle, serverVotedByAward = null, pickedCandidateId = null) => {
     if (Array.isArray(awardIdsOrSingle)) {
       setVotedAwards(arrayToVotedMap(awardIdsOrSingle));
     } else if (awardIdsOrSingle) {
       setVotedAwards((prev) => ({ ...prev, [awardIdsOrSingle]: true }));
+      if (pickedCandidateId) {
+        setVotedByAward((prev) => ({ ...prev, [awardIdsOrSingle]: pickedCandidateId }));
+      }
+    }
+    if (serverVotedByAward && typeof serverVotedByAward === 'object') {
+      setVotedByAward((prev) => ({ ...prev, ...serverVotedByAward }));
     }
   }, []);
 
@@ -302,6 +316,7 @@ export function EventProvider({ children }) {
     setPassCode,
     syncCodeProgress,
     votedAwards,
+    votedByAward,
     applyVotedAwardsFromServer,
     selectedAward,
     setSelectedAward,

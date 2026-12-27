@@ -415,23 +415,23 @@ export default function LiveResults({
             className="space-y-3 border-t border-slate-100 pt-4"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-xs font-semibold text-slate-600">
+              <label className="w-full min-w-0 space-y-1 text-xs font-semibold text-slate-600">
                 <span>Start Time</span>
                 <input
                   type="datetime-local"
                   value={opensAt}
                   onChange={(e) => setOpensAt(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500"
+                  className="block w-full min-w-0 max-w-full rounded-xl border border-blue-200 bg-blue-50/50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500"
                 />
               </label>
 
-              <label className="space-y-1 text-xs font-semibold text-slate-600">
+              <label className="w-full min-w-0 space-y-1 text-xs font-semibold text-slate-600">
                 <span>End Time</span>
                 <input
                   type="datetime-local"
                   value={closesAt}
                   onChange={(e) => setClosesAt(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500"
+                  className="block w-full min-w-0 max-w-full rounded-xl border border-blue-200 bg-blue-50/50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500"
                 />
               </label>
             </div>
@@ -504,34 +504,36 @@ export default function LiveResults({
         </div>
 
         {!resultsVisible && (
-          <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
-            <label className="min-w-[200px] flex-1 space-y-1 text-xs font-semibold text-slate-600">
+          <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3 sm:flex-row sm:items-end">
+            <label className="w-full min-w-0 flex-1 space-y-1 text-xs font-semibold text-slate-600">
               <span>Or show automatically at (optional)</span>
               <input
                 type="datetime-local"
                 value={publishAt}
                 onChange={(e) => setPublishAt(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500"
+                className="block w-full min-w-0 max-w-full rounded-xl border border-blue-200 bg-blue-50/50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500"
               />
             </label>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleSavePublishTime}
-              className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 sm:text-sm"
-            >
-              Save
-            </button>
-            {publishAt && (
+            <div className="flex shrink-0 gap-2">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setPublishAt('')}
-                className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                onClick={handleSavePublishTime}
+                className="flex-1 cursor-pointer rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-900 hover:bg-blue-100 disabled:opacity-50 sm:flex-none sm:text-sm"
               >
-                Clear
+                Save
               </button>
-            )}
+              {publishAt && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPublishAt('')}
+                  className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:flex-none sm:text-sm"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
         )}
       </section>

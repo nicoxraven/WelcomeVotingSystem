@@ -504,6 +504,119 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true });
   }
 
+  if (action === 'delete_all_event_items') {
+    await db
+      .from('event_control')
+      .update({
+        override_activity_id: null,
+        override_started_at: null,
+        time_offset_minutes: 0,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', 1);
+
+    const { error } = await db.from('event_items').delete().not('id', 'is', null);
+    if (error) return res.status(400).json({ error: error.message });
+    return res.status(200).json({ ok: true, message: 'All schedule events deleted.' });
+  }
+
+  if (action === 'delete_all_awards') {
+    const forceDelete = Boolean(safePayload.force);
+    const { count: voteCount, error: voteCheckErr } = await db
+      .from('votes')
+      .select('id', { count: 'exact', head: true });
+
+    if (voteCheckErr) return res.status(400).json({ error: voteCheckErr.message });
+
+    if ((voteCount || 0) > 0 && !forceDelete) {
+      return res.status(200).json({
+        ok: false,
+        needsForceConfirm: true,
+        voteCount: voteCount || 0,
+        message: `There are ${voteCount} recorded vote(s). Confirm to permanently delete ALL awards and those votes.`,
+      });
+    }
+
+    if ((voteCount || 0) > 0) {
+      const { error: rpcErr } = await db.rpc('admin_force_delete_all_awards');
+      if (rpcErr) {
+        const { error: delVotesErr } = await db.from('votes').delete().not('id', 'is', null);
+        if (delVotesErr) {
+          return res.status(400).json({
+            error:
+              'Please run the updated SQL cleanup functions (001_fix_voting_system.sql) in Supabase once to delete awards that already have votes.',
+          });
+        }
+        await db.from('award_nominees').delete().not('award_id', 'is', null);
+        const { error: delAwardsErr } = await db.from('awards').delete().not('id', 'is', null);
+        if (delAwardsErr) return res.status(400).json({ error: delAwardsErr.message });
+      }
+    } else {
+      const { error: delLinksErr } = await db.from('award_nominees').delete().not('award_id', 'is', null);
+      if (delLinksErr) return res.status(400).json({ error: delLinksErr.message });
+      const { error: delAwardsErr } = await db.from('awards').delete().not('id', 'is', null);
+      if (delAwardsErr) return res.status(400).json({ error: delAwardsErr.message });
+    }
+
+    return res.status(200).json({ ok: true, message: 'All awards deleted.' });
+  }
+
+  if (action === 'delete_all_candidates') {
+    const forceDelete = Boolean(safePayload.force);
+    const { count: voteCount, error: voteCheckErr } = await db
+      .from('votes')
+      .select('id', { count: 'exact', head: true });
+
+    if (voteCheckErr) return res.status(400).json({ error: voteCheckErr.message });
+
+    if ((voteCount || 0) > 0 && !forceDelete) {
+      return res.status(200).json({
+        ok: false,
+        needsForceConfirm: true,
+        voteCount: voteCount || 0,
+        message: `There are ${voteCount} recorded vote(s). Confirm to permanently delete ALL nominees and those votes.`,
+      });
+    }
+
+    // Collect uploaded candidate image paths for cleanup
+    const { data: allCandidates } = await db
+      .from('candidates')
+      .select('photo_1_url, photo_2_url, photo_3_url');
+
+    if ((voteCount || 0) > 0) {
+      const { error: rpcErr } = await db.rpc('admin_force_delete_all_candidates');
+      if (rpcErr) {
+        const { error: delVotesErr } = await db.from('votes').delete().not('id', 'is', null);
+        if (delVotesErr) {
+          return res.status(400).json({
+            error:
+              'Please run the updated SQL cleanup functions (001_fix_voting_system.sql) in Supabase once to delete nominees that already have votes.',
+          });
+        }
+        await db.from('award_nominees').delete().not('candidate_id', 'is', null);
+        const { error: delCandErr } = await db.from('candidates').delete().not('id', 'is', null);
+        if (delCandErr) return res.status(400).json({ error: delCandErr.message });
+      }
+    } else {
+      const { error: delLinksErr } = await db.from('award_nominees').delete().not('candidate_id', 'is', null);
+      if (delLinksErr) return res.status(400).json({ error: delLinksErr.message });
+      const { error: delCandErr } = await db.from('candidates').delete().not('id', 'is', null);
+      if (delCandErr) return res.status(400).json({ error: delCandErr.message });
+    }
+
+    if (service && Array.isArray(allCandidates) && allCandidates.length > 0) {
+      const paths = allCandidates
+        .flatMap((c) => [c.photo_1_url, c.photo_2_url, c.photo_3_url])
+        .map((url) => extractMediaPathFromUrl(url))
+        .filter(Boolean);
+      if (paths.length > 0) {
+        await service.storage.from(MEDIA_BUCKET).remove(paths).catch(() => {});
+      }
+    }
+
+    return res.status(200).json({ ok: true, message: 'All nominees deleted.' });
+  }
+
   // ---------------------------------------------------------------------------
   // Awards Management (Add, Edit, Deactivate, Delete unused)
   // ---------------------------------------------------------------------------
@@ -884,14 +997,39 @@ export default async function handler(req, res) {
       });
 
       if (rpcErr) {
-        const msg = String(rpcErr.message || '');
-        if (msg.toLowerCase().includes('admin_force_delete_candidate')) {
-          return res.status(400).json({
-            error:
-              'Please run the updated SQL migration (001_fix_voting_system.sql) in Supabase once so nominees with test votes can be permanently deleted.',
+        // Fallback: attempt direct delete via service role in case the DB trigger isn't blocking
+        const { error: directVotesErr } = await db
+          .from('votes')
+          .delete()
+          .eq('candidate_id', candidateId);
+
+        if (!directVotesErr) {
+          const { error: directLinkErr } = await db
+            .from('award_nominees')
+            .delete()
+            .eq('candidate_id', candidateId);
+          if (directLinkErr) return res.status(400).json({ error: directLinkErr.message });
+
+          const { error: directCandErr } = await db
+            .from('candidates')
+            .delete()
+            .eq('id', candidateId);
+          if (directCandErr) return res.status(400).json({ error: directCandErr.message });
+
+          await cleanupPhotos();
+          return res.status(200).json({
+            ok: true,
+            archived: false,
+            deleted: true,
+            deletedVotes: voteCount || 0,
+            message: `Nominee and ${voteCount || 0} vote(s) permanently deleted.`,
           });
         }
-        return res.status(400).json({ error: msg });
+
+        return res.status(400).json({
+          error:
+            'Run the short SQL command (admin_force_delete_candidate) in Supabase SQL Editor once so the vote-protection trigger allows admin cleanup.',
+        });
       }
 
       await cleanupPhotos();

@@ -176,6 +176,48 @@ export default function AwardsManager({
     }
   };
 
+  const handleDeleteAllAwards = async () => {
+    if (awards.length === 0) return;
+    if (
+      !window.confirm(
+        `Permanently delete ALL ${awards.length} award(s) and their nominee assignments?`
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      const res = await adminAction({
+        action: 'delete_all_awards',
+        token: adminToken,
+      });
+
+      if (res?.needsForceConfirm) {
+        const confirmForce = window.confirm(
+          `${res.message}\n\nClick OK to permanently delete all awards and votes.`
+        );
+        if (!confirmForce) return;
+        const forced = await adminAction({
+          action: 'delete_all_awards',
+          token: adminToken,
+          payload: { force: true },
+        });
+        setStatusMsg({ type: 'success', text: forced?.message || 'All awards deleted.' });
+      } else {
+        setStatusMsg({ type: 'success', text: res?.message || 'All awards deleted.' });
+      }
+      setAssigningAwardId(null);
+      setEditingAwardId(null);
+      await onRefresh?.();
+    } catch (err) {
+      reportError(err, 'Failed to delete all awards.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const openAssignPanel = (award) => {
     const currentSet = nomineeMapByAward.get(award.id) || new Set();
     const rule = getAwardGenderRule(award);
@@ -241,11 +283,23 @@ export default function AwardsManager({
         onSubmit={handleAddAward}
         className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
       >
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">Awards</h2>
-          <p className="text-xs text-slate-500">
-            Add awards and pick which nominees appear under each award. One nominee can be in more than one award.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Awards</h2>
+            <p className="text-xs text-slate-500">
+              Add awards and choose whether each award is for All, Boys, or Girls.
+            </p>
+          </div>
+          {awards.length > 0 && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleDeleteAllAwards}
+              className="shrink-0 cursor-pointer rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 sm:text-sm"
+            >
+              Delete All
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">

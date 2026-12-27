@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import Item from './Item';
 import { adminAction } from '../lib/api';
@@ -61,6 +61,7 @@ export default function StageQueue({
   const [venue, setVenue] = useState('သုံးထပ်ဆောင် Hall');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const formRef = useRef(null);
 
   const handleError = (err, fallback) => {
     if (err?.status === 401 || err?.status === 403) {
@@ -149,6 +150,9 @@ export default function StageQueue({
     setTitle(item.title || '');
     setVenue(item.stage_location || 'သုံးထပ်ဆောင် Hall');
     setShowForm(true);
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   const handleSetLive = async (item) => {
@@ -239,6 +243,34 @@ export default function StageQueue({
     }
   };
 
+  const handleDeleteAll = async () => {
+    if (items.length === 0) return;
+    if (
+      !window.confirm(
+        `Permanently delete ALL ${items.length} schedule event(s)? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setMessage('');
+    try {
+      await adminAction({
+        action: 'delete_all_event_items',
+        token: adminToken,
+      });
+      saveLocalAnchor(null, null);
+      resetForm();
+      setMessage('All schedule events deleted.');
+      await onRefresh?.(true);
+    } catch (err) {
+      handleError(err, 'Failed to delete all events.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const fallbackAnchorMs = readLocalAnchor(control?.override_activity_id);
 
   const statusMap = useMemo(
@@ -248,7 +280,10 @@ export default function StageQueue({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded-3xl border border-blue-200 bg-white p-4 shadow-sm sm:p-5">
+      <div
+        ref={formRef}
+        className="scroll-mt-24 space-y-3 rounded-3xl border border-blue-200 bg-white p-4 shadow-sm sm:p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 sm:text-xl">
@@ -259,27 +294,39 @@ export default function StageQueue({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (showForm) {
-                resetForm();
-              } else {
-                const current = getYangonNowParts();
-                setEditingId(null);
-                setDate(current.date);
-                setStartTime(current.time);
-                setDurationMin(3);
-                setTitle('');
-                setMessage('');
-                setShowForm(true);
-              }
-            }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-600 sm:text-sm"
-          >
-            <Plus className="h-4 w-4 stroke-[2.75]" />
-            <span>{showForm ? 'Hide Form' : 'Add Event'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {items.length > 0 && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleDeleteAll}
+                className="cursor-pointer rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 sm:text-sm"
+              >
+                Delete All
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (showForm) {
+                  resetForm();
+                } else {
+                  const current = getYangonNowParts();
+                  setEditingId(null);
+                  setDate(current.date);
+                  setStartTime(current.time);
+                  setDurationMin(3);
+                  setTitle('');
+                  setMessage('');
+                  setShowForm(true);
+                }
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-600 sm:text-sm"
+            >
+              <Plus className="h-4 w-4 stroke-[2.75]" />
+              <span>{showForm ? 'Hide Form' : 'Add Event'}</span>
+            </button>
+          </div>
         </div>
 
         {showForm && (
